@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 import { KintoneApiClient } from '@/lib/kintone/api-client'
 import { decryptJson } from '@/lib/crypto/secretStore'
@@ -13,6 +14,9 @@ function getServerClient() {
 
 // POST /api/connector/mappings (create draft)
 export async function POST(request: NextRequest) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const body = await request.json()
     const {

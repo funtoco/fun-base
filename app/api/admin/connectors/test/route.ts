@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
 
@@ -34,6 +35,9 @@ const createConnectorSchema = z.object({
 })
 
 export async function POST(request: NextRequest) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     // Only allow in development with Mock OAuth
     if (process.env.NODE_ENV !== 'development' || process.env.MOCK_OAUTH !== '1') {

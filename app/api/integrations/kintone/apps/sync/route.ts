@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
 export const runtime = 'nodejs'
@@ -22,6 +23,9 @@ async function fetchApps(domain: string, token: string, offset = 0, limit = 100)
 }
 
 export async function POST(request: NextRequest) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const { searchParams } = new URL(request.url)
     const connectorId = searchParams.get('connectorId')

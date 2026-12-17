@@ -17,7 +17,7 @@ import { Shield, Database, GitBranch, Zap, AlertCircle, Settings, Activity } fro
 import Image from "next/image"
 import Link from "next/link"
 import { getConnector, getConnectionStatus } from "@/lib/db/connectors"
-import { getTenantById } from "@/lib/supabase/tenants"
+import { createAdminClient } from "@/lib/supabase/client"
 import { redactClientId, redactDomain } from "@/lib/ui/redact"
 
 // New function to get connection status from oauth_credentials
@@ -92,7 +92,10 @@ export default async function ConnectorDetailPage({
   const connectionStatus = await getConnectionStatusFromCredentials(connectorId)
   
   // Get tenant information
-  const tenant = await getTenantById(connector.tenant_id)
+  // 会社名はサービスロールで読む（公開キーでは tenants を読めず「Unknown Tenant」になっていた）
+  const { data: tenant } = connector.tenant_id
+    ? await createAdminClient().from('tenants').select('id, name').eq('id', connector.tenant_id).maybeSingle()
+    : { data: null }
   
   // Get real data from database
   let logs: any[] = []
@@ -110,25 +113,22 @@ export default async function ConnectorDetailPage({
         { auth: { autoRefreshToken: false, persistSession: false } }
       )
       
-      // Get app mappings count
+      // 件数は今使っている表（connector_app_mappings / connector_field_mappings）で数える
+      // （以前は存在しない旧テーブル app_mappings を数えていて、いつも0件だった）
       const { data: appMappings } = await supabase
-        .from('app_mappings')
-        .select('id')
+        .from('connector_app_mappings')
+        .select('id, is_active')
         .eq('connector_id', connectorId)
-        .eq('status', 'active')
-      
+
       stats.connectedApps = appMappings?.length || 0
-      stats.activeMappings = appMappings?.length || 0
-      
-      // Get field mappings count
-      if (appMappings && appMappings.length > 0) {
-        const { data: fieldMappings } = await supabase
-          .from('field_mappings')
-          .select('id')
-          .in('mapping_app_id', appMappings.map(m => m.id))
-        
-        stats.fieldMappings = fieldMappings?.length || 0
-      }
+      stats.activeMappings = appMappings?.filter((m: { is_active: boolean | null }) => m.is_active).length || 0
+
+      const { count: fieldMappingCount } = await supabase
+        .from('connector_field_mappings')
+        .select('id', { count: 'exact', head: true })
+        .eq('connector_id', connectorId)
+
+      stats.fieldMappings = fieldMappingCount || 0
       
       // Load Kintone config for display
       try {

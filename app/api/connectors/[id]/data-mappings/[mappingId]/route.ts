@@ -4,12 +4,16 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const connectorId = params.id
     const mappingId = params.mappingId
@@ -90,6 +94,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const connectorId = params.id
     const mappingId = params.mappingId
@@ -196,6 +203,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const connectorId = params.id
     const mappingId = params.mappingId

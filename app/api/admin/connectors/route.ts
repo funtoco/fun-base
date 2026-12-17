@@ -4,18 +4,28 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { z } from 'zod'
 import { listConnectors, createConnector, getCredential, getConnectionStatus, listAllConnectors } from '@/lib/db/connectors'
-import { getTenantById } from '@/lib/supabase/tenants'
+import { createAdminClient } from '@/lib/supabase/client'
 import { computeRedirectUri } from '@/lib/utils/redirect-uri'
 
 // Use Node.js runtime for crypto operations
 export const runtime = 'nodejs'
 
 // Helper function to get tenant info
-async function getTenantInfo(tenantId: string) {
+// サーバー側なので、会社名はサービスロールで読む（公開キーでは tenants を読めず
+// 「Unknown Tenant」になっていた）
+async function getTenantInfo(tenantId: string | null | undefined) {
+  if (!tenantId) return null
   try {
-    return await getTenantById(tenantId)
+    const { data, error } = await createAdminClient()
+      .from('tenants')
+      .select('id, name, slug')
+      .eq('id', tenantId)
+      .maybeSingle()
+    if (error) throw error
+    return data
   } catch (error) {
     console.error(`Failed to get tenant info for ${tenantId}:`, error)
     return null
@@ -34,6 +44,9 @@ const createConnectorSchema = z.object({
 })
 
 export async function GET(request: NextRequest) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const { searchParams } = new URL(request.url)
     const tenantId = searchParams.get('tenantId')
@@ -115,6 +128,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const body = await request.json()
     
