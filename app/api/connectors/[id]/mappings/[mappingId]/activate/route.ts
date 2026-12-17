@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 
 // POST /api/connectors/[id]/mappings/[mappingId]/activate
@@ -6,6 +7,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!

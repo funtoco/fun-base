@@ -5,6 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 import { KintoneApiClient } from '@/lib/kintone/api-client'
 import { decryptJson } from '@/lib/security/crypto'
@@ -221,6 +222,9 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: { id: string; appId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(_request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const { id: connectorId, appId } = params
     const supabase = getServerClient()
@@ -309,6 +313,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string; appId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const { id: connectorId, appId } = params
     const supabase = getServerClient()

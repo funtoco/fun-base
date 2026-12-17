@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { z } from 'zod'
 import { createSyncService } from '@/lib/sync/kintone-sync'
 import { getConnector, setConnectorStatus } from '@/lib/db/connectors'
@@ -69,6 +70,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const connectorId = params.id
     const { searchParams } = new URL(request.url)
@@ -144,6 +148,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const connectorId = params.id
     const body = await request.json()

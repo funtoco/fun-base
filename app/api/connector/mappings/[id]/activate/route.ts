@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 
 export const runtime = 'nodejs'
@@ -10,6 +11,9 @@ function getServerClient() {
 }
 
 export async function POST(_request: NextRequest, { params }: { params: { id: string } }) {
+  const staffAuth = await requireInternalStaff(_request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const mappingId = params.id
     const supabase = getServerClient()

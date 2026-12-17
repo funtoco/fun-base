@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 import { MappingFilter, MappingFiltersListResponse } from '@/lib/types/mappings'
 
@@ -19,6 +20,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const supabase = getServerClient()
 
@@ -65,6 +69,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     console.log('[FILTERS API] Starting POST request', { params })
     
@@ -150,6 +157,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   // PUT is same as POST for this endpoint
   return POST(request, { params })
 }
@@ -159,6 +169,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string; mappingId: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const supabase = getServerClient()
 

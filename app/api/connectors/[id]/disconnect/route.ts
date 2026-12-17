@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { updateConnectionStatus } from '@/lib/db/connectors'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
@@ -13,6 +14,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const staffAuth = await requireInternalStaff(request)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const body = await request.json()
     const { tenantId, connectorId } = body

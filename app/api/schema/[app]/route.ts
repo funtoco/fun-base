@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireInternalStaff } from '@/lib/security/require-staff'
 import { createClient } from '@supabase/supabase-js'
 
 export const runtime = 'nodejs'
@@ -13,6 +14,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { app: string } }
 ) {
+  const staffAuth = await requireInternalStaff(_req)
+  if (staffAuth instanceof NextResponse) return staffAuth
+
   try {
     const appKey = params.app
     const allow = new Set(['people', 'people_image', 'visas', 'meetings', 'interview_records'])
