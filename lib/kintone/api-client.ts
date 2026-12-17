@@ -3,6 +3,10 @@
  * Handles authentication and data fetching from Kintone
  */
 
+// Without a timeout a single unanswered request can hang the whole scheduled sync
+// until the GitHub Actions 6h limit cancels it.
+export const KINTONE_REQUEST_TIMEOUT_MS = 60_000
+
 export interface KintoneApp {
   appId: string
   code: string
@@ -89,7 +93,8 @@ export class KintoneApiClient {
       headers: {
         ...headers,
         ...options.headers
-      }
+      },
+      signal: options.signal ?? AbortSignal.timeout(KINTONE_REQUEST_TIMEOUT_MS)
     })
 
     if (!response.ok) {
@@ -326,7 +331,8 @@ export class KintoneApiClient {
       headers: {
         'Authorization': `Bearer ${this.accessToken}`,
         'Accept': '*/*'
-      }
+      },
+      signal: AbortSignal.timeout(KINTONE_REQUEST_TIMEOUT_MS)
     })
 
     if (!response.ok) {
