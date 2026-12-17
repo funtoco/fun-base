@@ -830,6 +830,8 @@ async function refreshKintoneToken(
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
     }),
+    // Do not let an unanswered token refresh hang the scheduled sync
+    signal: AbortSignal.timeout(30_000),
   })
 
   if (!response.ok) {
@@ -1227,7 +1229,8 @@ export class KintoneDataSync {
       // Process each mapping
       for (const appMapping of appMappings) {
         // Fetch update keys once per appMapping before query planning, then reuse inside the loop
-        const updateKeys = await getUpdateKeysByConnector(this.connectorId, targetAppType, appMapping.id)
+        // Use the sync's own service-role client so the lookup works in GitHub Actions too
+        const updateKeys = await getUpdateKeysByConnector(this.supabase, this.connectorId, targetAppType, appMapping.id)
 
         // Build query using only database filter conditions
         const filterQuery = await this.buildFilterQuery(targetAppType, appMapping.id)

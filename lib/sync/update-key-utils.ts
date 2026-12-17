@@ -1,8 +1,9 @@
-import { createClient } from '@/lib/supabase/client'
-import type { MappingField } from '@/lib/types/mappings'
+// Server-only: callers pass the sync's service-role Supabase client.
+// Do not import this module from client components.
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Types for field mappings
-interface FieldMapping {
+export interface FieldMapping {
   source_field_code: string
   target_field_id: string
   is_required: boolean
@@ -11,13 +12,36 @@ interface FieldMapping {
 }
 
 /**
+ * Used only when an app mapping genuinely has no update key configured.
+ * A failed lookup must never fall back to this: matching by the wrong key
+ * writes one person's data onto another person's row.
+ */
+export const DEFAULT_ID_UPDATE_KEY: FieldMapping = {
+  source_field_code: '$id',
+  target_field_id: 'id',
+  is_required: true,
+  sort_order: 0,
+  is_update_key: true,
+}
+
+export class UpdateKeyLookupError extends Error {
+  constructor(message: string, readonly cause?: unknown) {
+    super(message)
+    this.name = 'UpdateKeyLookupError'
+  }
+}
+
+/**
  * Get update key field mappings for a specific app mapping
+ * @param supabase - Server-side (service role) Supabase client
  * @param appMappingId - The app mapping ID
  * @returns Array of field mappings that should be used as update keys
+ * @throws UpdateKeyLookupError when the lookup itself fails
  */
-export async function getUpdateKeys(appMappingId: string): Promise<FieldMapping[]> {
-  const supabase = createClient()
-  
+export async function getUpdateKeys(
+  supabase: SupabaseClient,
+  appMappingId: string
+): Promise<FieldMapping[]> {
   const { data: fieldMappings, error } = await supabase
     .from('connector_field_mappings')
     .select('source_field_code, target_field_id, is_required, sort_order, is_update_key')
@@ -25,55 +49,46 @@ export async function getUpdateKeys(appMappingId: string): Promise<FieldMapping[
     .eq('is_update_key', true)
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
-  
+
   if (error) {
     console.error('Error fetching update keys:', error)
-    // Fallback to default id field mapping
-    return [{
-      source_field_code: '$id',
-      target_field_id: 'id',
-      is_required: true,
-      sort_order: 0,
-      is_update_key: true
-    }]
+    throw new UpdateKeyLookupError(
+      `Failed to load update keys for app mapping ${appMappingId}`,
+      error
+    )
   }
-  
-  const updateKeys = fieldMappings || []
-  
-  // If no update keys are configured, fallback to 'id'
+
+  const updateKeys = (fieldMappings || []) as FieldMapping[]
+
+  // No update key configured for this mapping: keep the previous behaviour
   if (updateKeys.length === 0) {
-    console.warn('No update keys configured, falling back to "id"')
-    return [{
-      source_field_code: '$id',
-      target_field_id: 'id',
-      is_required: true,
-      sort_order: 0,
-      is_update_key: true
-    }]
+    console.warn(`No update keys configured for app mapping ${appMappingId}, falling back to "id"`)
+    return [DEFAULT_ID_UPDATE_KEY]
   }
-  
+
   return updateKeys
 }
 
 /**
  * Get update key field mappings for a specific connector and target app type
+ * @param supabase - Server-side (service role) Supabase client
  * @param connectorId - The connector ID
  * @param targetAppType - The target app type (people, visas, meetings)
  * @param appMappingId - Optional app mapping ID to use directly
  * @returns Array of field mappings that should be used as update keys
+ * @throws UpdateKeyLookupError when a lookup fails
  */
 export async function getUpdateKeysByConnector(
-  connectorId: string, 
+  supabase: SupabaseClient,
+  connectorId: string,
   targetAppType: string,
   appMappingId?: string
 ): Promise<FieldMapping[]> {
-  const supabase = createClient()
-  
   // If appMappingId is provided, use it directly
   if (appMappingId) {
-    return getUpdateKeys(appMappingId)
+    return getUpdateKeys(supabase, appMappingId)
   }
-  
+
   // Otherwise, get the app mapping for this connector and target type
   const { data: appMappings, error: appError } = await supabase
     .from('connector_app_mappings')
@@ -81,22 +96,23 @@ export async function getUpdateKeysByConnector(
     .eq('connector_id', connectorId)
     .eq('target_app_type', targetAppType)
     .eq('is_active', true)
-  
-  if (appError || !appMappings || appMappings.length === 0) {
+
+  if (appError) {
     console.error('Error fetching app mappings:', appError)
-    // Fallback to default id field mapping
-    return [{
-      source_field_code: '$id',
-      target_field_id: 'id',
-      is_required: true,
-      sort_order: 0,
-      is_update_key: true
-    }]
+    throw new UpdateKeyLookupError(
+      `Failed to load app mapping for connector ${connectorId} (${targetAppType})`,
+      appError
+    )
   }
-  
+
+  if (!appMappings || appMappings.length === 0) {
+    console.warn(`No active app mapping for connector ${connectorId} (${targetAppType}), falling back to "id"`)
+    return [DEFAULT_ID_UPDATE_KEY]
+  }
+
   // Use the first mapping found
   const appMapping = appMappings[0]
-  return getUpdateKeys(appMapping.id)
+  return getUpdateKeys(supabase, appMapping.id)
 }
 
 /**

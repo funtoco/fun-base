@@ -1,8 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createClient as createServiceSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
+import { isInternalStaffEmail } from '@/lib/tenant-access'
 import { z } from 'zod'
 import { KintoneApiClient } from '@/lib/kintone/api-client'
 import { decryptJson } from '@/lib/crypto/secretStore'
+
+/**
+ * connectors / credentials are no longer readable with the anon key, so this route
+ * checks the signed-in user first and then reads with the service role.
+ * Only Funtoco staff (@funtoco.jp) may use the connector mapping admin.
+ */
+async function getAuthorizedClient(): Promise<
+  { supabase: SupabaseClient; response?: never } | { supabase?: never; response: NextResponse }
+> {
+  const userClient = await createClient()
+  const { data: { user } } = await userClient.auth.getUser()
+
+  if (!user) {
+    return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  }
+  if (!isInternalStaffEmail(user.email)) {
+    return { response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
+  }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !serviceKey) {
+    return { response: NextResponse.json({ error: 'Missing Supabase configuration' }, { status: 500 }) }
+  }
+
+  return {
+    supabase: createServiceSupabaseClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    }),
+  }
+}
 
 const updateFieldsSchema = z.object({
   fields: z.array(z.object({
@@ -18,7 +51,11 @@ export async function GET(
 ) {
   try {
     const { id: connectorId, mappingId } = params
-    const supabase = await createClient()
+    const auth = await getAuthorizedClient()
+    if (auth.response) {
+      return auth.response
+    }
+    const supabase = auth.supabase
     
     // Verify connector exists
     const { data: connector, error: connectorError } = await supabase
@@ -90,7 +127,11 @@ export async function POST(
     // Validate request body
     const validatedData = updateFieldsSchema.parse(body)
     
-    const supabase = await createClient()
+    const auth = await getAuthorizedClient()
+    if (auth.response) {
+      return auth.response
+    }
+    const supabase = auth.supabase
     
     // Verify connector exists
     const { data: connector, error: connectorError } = await supabase
